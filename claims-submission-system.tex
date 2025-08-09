@@ -1,0 +1,58 @@
+% Compile with: make
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{parskip}
+
+\title{Claims Submission System --- Architecture Brief}
+\author{}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section*{1. System Diagram}
+\noindent High-level component view. Source: \texttt{diagrams/system.puml}.
+
+\begin{center}
+\includegraphics[width=\linewidth]{diagrams/out/system.png}
+\end{center}
+
+\section*{2. High-Level Data Model}
+\noindent Entities and relationships. Source: \texttt{diagrams/data\_model.puml}.
+
+\begin{center}
+\includegraphics[width=\linewidth]{diagrams/out/data_model.png}
+\end{center}
+
+\section*{3. Assumptions}
+\begin{itemize}[leftmargin=*,nosep]
+  \item Members submit via authenticated web/mobile; agents use a secured web portal.
+  \item Receipts are images/PDFs (e.g., $\leq$ 10 MB); one claim may include multiple receipts.
+  \item OCR may take minutes; submit path must not block on OCR completion.
+  \item Human review is the source of truth; low OCR confidence is acceptable.
+  \item External payment provider executes payouts; we do not hold custodial funds.
+  \item Baseline throughput: hundreds of claims/hour; concurrent agents in the dozens.
+  \item Data encrypted at rest/in transit (KMS, TLS); full audit of state changes.
+  \item Single-region to start with multi-AZ HA; DR/multi-region is future work.
+  \item Relational DB for core data; object storage for raw documents.
+  \item Stateless workers; queues provide backpressure; idempotency for external effects.
+\end{itemize}
+
+\section*{4. Future Considerations}
+\begin{itemize}[leftmargin=*,nosep]
+  \item ML assist/auto-approval for low-risk claims; human-in-the-loop for low confidence.
+  \item Multi-region DR: Aurora Global, cross-region S3, region-aware routing.
+  \item Hard multi-tenant isolation; quotas and usage metering per tenant.
+  \item OCR vendor abstraction with contract tests and feature-flagged cutovers.
+  \item Cost controls: image compression, S3/log lifecycle, reserved concurrency, batching.
+  \item Observability: tracing with correlation IDs; SLOs for time-to-decision and time-to-pay.
+  \item Compliance/privacy: field-level encryption, PII redaction, legal holds, WORM audit.
+  \item Schema evolution: expand-contract migrations, background backfills, versioned APIs/events.
+\end{itemize}
+
+\section*{Solution Summary (4--5 sentences)}
+We started from the primary goal: pay members quickly even when OCR is slow or unreliable. This led to an event-driven design that decouples upload, OCR, human review, and payment via queues, keeping the submit path fast while long tasks run asynchronously. We favored AWS managed services for elasticity, security, and auditability, with stateless, idempotent components and KMS/TLS protecting PII. The data model separates raw OCR output from normalized claim data, enabling manual correction and late reconciliation without losing provenance. Assumptions and future options (OCR vendor abstraction, sharded queues, multi-region DR) keep the design adaptable if requirements shift.
+\end{document}

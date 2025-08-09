@@ -1,0 +1,77 @@
+@startuml
+title Claims Submission System (High-Level, Grouped)
+
+skinparam componentStyle rectangle
+skinparam wrapWidth 200
+skinparam maxMessageSize 200
+skinparam defaultTextAlignment left
+
+actor "Member" as Member
+actor "Claims Agent" as Agent
+
+package "Frontend" {
+  component "Member App\n(Web/Mobile)" as MemberApp
+  component "Agent Portal\n(Web)" as AgentPortal
+}
+
+package "Edge" {
+  component "API Gateway\n(HTTPS, AuthZ)" as APIGW
+  component "Auth Provider\n(e.g., Cognito/OIDC)" as Auth
+}
+
+package "Backend Services" {
+  component "Claims API\n(Lambda/Service)" as ClaimsAPI
+  component "Payment Orchestrator\n(Lambda/Service)" as PayOrch
+  component "Notification Service\n(Lambda/Service)" as Notif
+  component "OCR Worker\n(Lambda/Container)" as OCRW
+}
+
+package "Messaging" {
+  queue "SQS\nclaims" as Q_CLAIMS
+  queue "SQS\nocr" as Q_OCR
+  queue "SQS\npayments" as Q_PAY
+}
+
+package "Data & Storage" {
+  database "Claims DB\n(RDS/Aurora)" as DB
+  collections "Object Storage\n(S3 Receipts Bucket)" as S3
+}
+
+package "External Services" {
+  component "OCR Provider\n(e.g., Textract)" as Textract
+  component "Payment Provider" as PaymentExt
+}
+
+Member --> MemberApp
+MemberApp --> APIGW : AuthN via OIDC/JWT
+APIGW --> ClaimsAPI : submitClaim(metadata)
+MemberApp --> S3 : upload(receipt)\n(pre-signed URL)
+
+ClaimsAPI --> DB : create Claim
+ClaimsAPI --> Q_OCR : enqueue ocr_job
+
+OCRW --> Q_OCR : poll
+OCRW --> S3 : getObject(image)
+OCRW --> Textract : analyze
+Textract --> OCRW : text/fields
+OCRW --> DB : save OCR result
+
+Agent --> AgentPortal
+AgentPortal --> APIGW : AuthN via OIDC/JWT
+APIGW --> ClaimsAPI : getClaims
+ClaimsAPI --> DB : query/update
+AgentPortal --> ClaimsAPI : approve/deny
+
+ClaimsAPI --> Q_PAY : enqueue payment_job
+PayOrch --> Q_PAY : poll
+PayOrch --> PaymentExt : disburse
+PaymentExt --> PayOrch : result
+PayOrch --> DB : update payment status
+
+ClaimsAPI --> Notif : notify
+Notif --> [Email/Push/SMS] : send
+
+MemberApp --> Auth
+AgentPortal --> Auth
+APIGW --> Auth
+@enduml

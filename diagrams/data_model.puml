@@ -1,0 +1,105 @@
+@startuml
+title Claims Submission - High-Level Data Model
+hide methods
+skinparam classAttributeIconSize 0
+skinparam wrapWidth 200
+skinparam defaultTextAlignment left
+
+class User {
+  + id: UUID
+  + email: string
+  + full_name: string
+  + role: enum(Member|Agent|Admin)
+  + created_at: timestamp
+}
+
+class Claim {
+  + id: UUID
+  + user_id: UUID
+  + agent_id: UUID?
+  + status: enum(Submitted, OCR_Processing, DataExtracted, InReview, Approved, Rejected, Paid)
+  + total_amount_submitted: money?
+  + currency: string(ISO-4217)?
+  + submitted_at: timestamp
+  + decided_at: timestamp?
+  + created_at: timestamp
+  + updated_at: timestamp
+}
+
+class Receipt {
+  + id: UUID
+  + claim_id: UUID
+  + s3_key: string
+  + content_type: string
+  + uploaded_at: timestamp
+  + sha256: string
+  + phash: string?
+}
+
+class OCRResult {
+  + id: UUID
+  + receipt_id: UUID
+  + raw_text: text
+  + structured_json: json
+  + provider: enum(Textract,GCV,Tesseract,Other)
+  + confidence: decimal(5,2)?
+  + processed_at: timestamp
+}
+
+class ClaimData {
+  + id: UUID
+  + claim_id: UUID
+  + service_date: date?
+  + provider_name: string?
+  + procedure_codes: json?
+  + line_items: json?
+  + detected_total: money?
+  + notes: text?
+}
+
+class Payment {
+  + id: UUID
+  + claim_id: UUID
+  + status: enum(Pending,Succeeded,Failed)
+  + amount: money
+  + currency: string(ISO-4217)
+  + provider: string
+  + transaction_ref: string?
+  + attempted_at: timestamp
+  + settled_at: timestamp?
+  + failure_reason: string?
+}
+
+class AuditLog {
+  + id: UUID
+  + actor_user_id: UUID?
+  + claim_id: UUID?
+  + entity: string
+  + entity_id: UUID
+  + action: string
+  + before: json?
+  + after: json?
+  + occurred_at: timestamp
+}
+
+class Notification {
+  + id: UUID
+  + user_id: UUID
+  + channel: enum(Email,Push,SMS)
+  + template: string
+  + context: json
+  + sent_at: timestamp?
+  + status: enum(Pending,Sent,Failed)
+}
+
+User "1" -- "0..*" Claim : submits >
+User "1" -- "0..*" AuditLog : acts >
+User "0..1" -- "0..*" Claim : reviews >
+
+Claim "1" -- "1..*" Receipt : has >
+Receipt "1" -- "0..1" OCRResult : yields >
+Claim "1" -- "0..1" ClaimData : aggregates >
+Claim "1" -- "0..1" Payment : settles >
+Claim "1" -- "0..*" AuditLog : changes >
+User "1" -- "0..*" Notification : receives >
+@enduml
